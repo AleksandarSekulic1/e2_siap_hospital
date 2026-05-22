@@ -75,9 +75,31 @@ def add_features(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
+def data_quality_report(df: pd.DataFrame) -> None:
+    checked = add_features(df)
+    numeric = checked.select_dtypes(include=[np.number]).drop(columns=["readmitted_binary"], errors="ignore")
+    corr = numeric.corr(numeric_only=True).abs().where(np.triu(np.ones(numeric.shape[1]), k=1).astype(bool))
+    high_corr = corr.stack().sort_values(ascending=False).head(5)
+
+    print(f"Dataset: {len(df):,} redova, {df.shape[1]} kolona")
+    print(f"Duplikati: {df.duplicated().sum()}")
+    print("Najvise nedostaju: " + ", ".join(
+        f"{pretty_name(col)}={count}" for col, count in df.isna().sum().sort_values(ascending=False).head(2).items() if count > 0
+    ))
+    print(f"Ponovni prijem: {(df['readmitted'] != 'NO').mean() * 100:.2f}%")
+    print("Najjace korelacije medju numerickim kolonama:")
+    any_found = False
+    for (left, right), value in high_corr.items():
+        if value >= 0.85:
+            any_found = True
+            print(f"- {pretty_name(left)} / {pretty_name(right)}: {value:.2f}")
+    if not any_found:
+        print("- nema veoma jakih korelacija iznad 0.85")
+
+
 def prepare_data(df: pd.DataFrame):
     df = add_features(df)
-    drop_cols = ["encounter_id", "patient_nbr", "readmitted", "readmitted_binary"]
+    drop_cols = ["encounter_id", "patient_nbr", "readmitted", "readmitted_binary", "number_outpatient", "number_emergency", "number_inpatient"]
     if "weight" in df.columns:
         drop_cols.append("weight")
 
@@ -190,16 +212,8 @@ def print_summary(df, X, y, results, best_name, feature_importance):
 
 def main():
     df = load_data()
-    print(f"Dataset: {df.shape[0]:,} redova, {df.shape[1]} kolona")
     print("Cilj: predikcija da li ce pacijent biti ponovo primljen")
-    print("Nedostajuce vrednosti po kolonama:")
-    missing = df.isna().sum()
-    missing = missing[missing > 0].sort_values(ascending=False)
-    if missing.empty:
-        print("- nema")
-    else:
-        for col, count in missing.items():
-            print(f"- {pretty_name(col)}: {count}")
+    data_quality_report(df)
 
     X, y, X_train, X_test, y_train, y_test = prepare_data(df)
     print(f"Train/Test: {len(X_train):,}/{len(X_test):,}")
