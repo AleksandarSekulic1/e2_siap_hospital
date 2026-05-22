@@ -86,7 +86,10 @@ def data_quality_report(df: pd.DataFrame) -> None:
     print("Najvise nedostaju: " + ", ".join(
         f"{pretty_name(col)}={count}" for col, count in df.isna().sum().sort_values(ascending=False).head(2).items() if count > 0
     ))
+    target = df['readmitted'].value_counts()
+    print(f"Klase: NO={target.get('NO', 0)}, >30={target.get('>30', 0)}, <30={target.get('<30', 0)}")
     print(f"Ponovni prijem: {(df['readmitted'] != 'NO').mean() * 100:.2f}%")
+    print(f"Najcesca klasa daje baznu tacnost: {target.max() / len(df) * 100:.2f}%")
     print("Najjace korelacije medju numerickim kolonama:")
     any_found = False
     for (left, right), value in high_corr.items():
@@ -126,6 +129,7 @@ def prepare_data(df: pd.DataFrame):
 def train_models(X_train, X_test, y_train, y_test):
     models = {
         "Logistic Regression": LogisticRegression(max_iter=1000, random_state=42),
+        "Logistic Regression Balanced": LogisticRegression(max_iter=1000, random_state=42, class_weight="balanced"),
         "Random Forest": RandomForestClassifier(n_estimators=100, random_state=42, n_jobs=-1),
         "Gradient Boosting": GradientBoostingClassifier(random_state=42),
     }
@@ -213,6 +217,7 @@ def print_summary(df, X, y, results, best_name, feature_importance):
 def main():
     df = load_data()
     print("Cilj: predikcija da li ce pacijent biti ponovo primljen")
+    print("Cilj 3: analiza strukture, ciscenje, feature engineering, neuravnotezenost i osnovni modeli")
     data_quality_report(df)
 
     X, y, X_train, X_test, y_train, y_test = prepare_data(df)
